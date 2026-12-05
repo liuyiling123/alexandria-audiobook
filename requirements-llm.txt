@@ -1,0 +1,6 @@
+# Alexandria LLM 环境（venv-llm）：vLLM 跑 7B 量化 LLM 拆书
+# 独立 venv，transformers 5.x，和 venv-tts（4.57.3）互不影响
+# vLLM 会自带匹配的 transformers / huggingface_hub
+vllm
+# 可选：加速 flash-attention（T4 上收益有限，3090/4090 受益大；装不上可跳过）
+# flash-attn --no-build-isolation
