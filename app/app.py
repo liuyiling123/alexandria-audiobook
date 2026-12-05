@@ -33,6 +33,24 @@ from hf_utils import fetch_builtin_manifest, download_builtin_adapter, is_adapte
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("AlexandriaUI")
 
+
+# ---- 语言归一化：把各种写法归一到 qwen_tts 支持的小写 key ----
+_LANG_MAP = {
+    "auto":"auto","chinese":"chinese","english":"english","french":"french","german":"german",
+    "italian":"italian","japanese":"japanese","korean":"korean","portuguese":"portuguese",
+    "russian":"russian","spanish":"spanish",
+    # 常见中文/大写变体 -> 小写 key
+    "中文":"chinese","chinese_simplified":"chinese","en":"english","zh":"chinese",
+}
+def _norm_lang(l):
+    if not l: return "auto"
+    s=str(l).strip().lower()
+    if s in _LANG_MAP: return _LANG_MAP[s]
+    # 中文全名
+    for zh,key in [("中文","chinese")]:
+        if zh in l: return key
+    return s if s in ("auto","chinese","english","french","german","italian","japanese","korean","portuguese","russian","spanish") else "auto"
+
 app = FastAPI(title="Alexandria Audiobook")
 
 # Paths
@@ -201,7 +219,7 @@ class TTSConfig(BaseModel):
     mode: str = "local"  # "local" or "external"
     url: str = "http://127.0.0.1:7860"  # external mode only
     device: str = "auto"  # local mode: "auto", "cuda:0", "cpu", etc.
-    language: str = "English"  # TTS language
+    language: str = "english"  # TTS language
     parallel_workers: int = 2  # concurrent TTS workers
     batch_seed: Optional[int] = None  # Single seed for batch mode, None/-1 = random
     compile_codec: bool = False  # torch.compile the codec for ~3-4x batch throughput (slow first run)
@@ -1398,7 +1416,7 @@ async def voice_design_preview(request: VoiceDesignPreviewRequest):
         wav_path, sr = engine.generate_voice_design(
             description=request.description,
             sample_text=request.sample_text,
-            language=request.language,
+            language=_norm_lang(request.language),
         )
         # Return relative URL for the static mount
         filename = os.path.basename(wav_path)
@@ -1668,7 +1686,7 @@ async def lora_generate_dataset(request: LoraGenerateDatasetRequest, background_
                     wav_path, sr = engine.generate_voice_design(
                         description=description,
                         sample_text=text,
-                        language=request.language,
+                        language=_norm_lang(request.language),
                     )
                     # Copy to dataset dir with sequential name
                     dest_filename = f"sample_{i:03d}.wav"
