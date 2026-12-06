@@ -1,4 +1,4 @@
-﻿import os
+import os
 import sys
 import gc
 import json
@@ -1417,7 +1417,7 @@ async def voice_design_preview(request: VoiceDesignPreviewRequest):
         wav_path, sr = engine.generate_voice_design(
             description=request.description,
             sample_text=request.sample_text,
-            language=_norm_lang(request.language),\n
+            language=_norm_lang(request.language),
         )
         # Return relative URL for the static mount
         filename = os.path.basename(wav_path)
@@ -1687,7 +1687,7 @@ async def lora_generate_dataset(request: LoraGenerateDatasetRequest, background_
                     wav_path, sr = engine.generate_voice_design(
                         description=description,
                         sample_text=text,
-                        language=_norm_lang(request.language),\n
+                        language=_norm_lang(request.language),
                     )
                     # Copy to dataset dir with sequential name
                     dest_filename = f"sample_{i:03d}.wav"
