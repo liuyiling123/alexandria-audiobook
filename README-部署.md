@@ -13,9 +13,13 @@ cd alexandria-audiobook
 # 2) 一键安装（建两 venv + 装依赖 + 下 Qwen3-TTS 8.5G + vLLM 7B 5G + 写 config.json）
 bash install.sh
 
-# 3) 一键启动（vLLM 11434 + Alexandria 4200 + trycloudflare 穿透）
-bash start.sh
+# 3) 一键启动（默认只起 TTS + 穿透；LLM 需 --llm 才起）
+bash start.sh            # 默认：Alexandria 4200 + 穿透（不开 LLM）
+bash start.sh --llm     # 要多角色拆书时，额外起 vLLM 11434
 ```
+
+> **默认不起 LLM**（省显存/资源）。想多角色拆书时 `bash start.sh --llm`；
+> 只想要单人文有声书，直接用界面「单人文模式」开关（跳过 LLM）。
 
 ## 验证
 ```bash
