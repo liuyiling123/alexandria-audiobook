@@ -1,6 +1,8 @@
 import os
 
-_PROMPTS_FILE = os.path.join(os.path.dirname(__file__), "..", "persona_prompts.txt")
+_ZH_FILE = os.path.join(os.path.dirname(__file__), "..", "persona_prompts_zh.txt")
+_EN_FILE = os.path.join(os.path.dirname(__file__), "..", "persona_prompts.txt")
+_PROMPTS_FILE = _ZH_FILE if os.path.exists(_ZH_FILE) else _EN_FILE
 
 
 def load_persona_prompts():
@@ -13,14 +15,14 @@ def load_persona_prompts():
             raw = f.read()
     except FileNotFoundError:
         raise RuntimeError(
-            f"persona_prompts.txt not found at {os.path.abspath(_PROMPTS_FILE)}. "
+            f"prompt file not found at {os.path.abspath(_PROMPTS_FILE)}. "
             "This file is required for persona generation."
         )
 
     parts = raw.split("---SEPARATOR---")
     if len(parts) != 3:
         raise RuntimeError(
-            "persona_prompts.txt is malformed: expected exactly two '---SEPARATOR---' delimiters "
+            f"{os.path.basename(_PROMPTS_FILE)} is malformed: expected exactly two '---SEPARATOR---' delimiters "
             "(system prompt, basic user prompt, advanced compilation prompt)."
         )
 

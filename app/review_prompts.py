@@ -1,6 +1,8 @@
 import os
 
-_PROMPTS_FILE = os.path.join(os.path.dirname(__file__), "..", "review_prompts.txt")
+_ZH_FILE = os.path.join(os.path.dirname(__file__), "..", "review_prompts_zh.txt")
+_EN_FILE = os.path.join(os.path.dirname(__file__), "..", "review_prompts.txt")
+_PROMPTS_FILE = _ZH_FILE if os.path.exists(_ZH_FILE) else _EN_FILE
 
 
 def load_review_prompts():
@@ -13,14 +15,14 @@ def load_review_prompts():
             raw = f.read()
     except FileNotFoundError:
         raise RuntimeError(
-            f"review_prompts.txt not found at {os.path.abspath(_PROMPTS_FILE)}. "
+            f"prompt file not found at {os.path.abspath(_PROMPTS_FILE)}. "
             "This file is required for the review pass."
         )
 
     parts = raw.split("---SEPARATOR---", maxsplit=1)
     if len(parts) != 2:
         raise RuntimeError(
-            "review_prompts.txt is malformed: expected exactly one '---SEPARATOR---' delimiter."
+            f"{os.path.basename(_PROMPTS_FILE)} is malformed: expected exactly one '---SEPARATOR---' delimiter."
         )
 
     return parts[0].strip(), parts[1].strip()
