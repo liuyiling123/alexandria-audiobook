@@ -117,10 +117,10 @@
                             <div class="col-md-3">
                                 <label class="form-label">TTS 模式</label>
                                 <select class="form-select" id="tts-mode" onchange="toggleTTSMode()">
-                                    <option value="external" selected>远程 TTS 服务器（推荐）</option>
-                                    <option value="local">本地模型（需要下载大模型）</option>
+                                    <option value="local" selected>本地模型（需要下载大模型）</option>
+                                    <option value="external">远程 TTS 服务器</option>
                                 </select>
-                                <div class="form-text">远程模式连接 Gradio TTS 服务，不会在本机下载 TTS 大模型；本地模式会按需下载模型</div>
+                                <div class="form-text">默认本地模式：首次生成语音时自动下载 Qwen3-TTS 模型；远程模式连接 Gradio TTS 服务</div>
                             </div>
                             <div class="col-md-5" id="tts-url-group">
                                 <label class="form-label">TTS 服务器 URL</label>
@@ -141,8 +141,8 @@
                                 <label class="form-label">TTS 语言</label>
                                 <select class="form-select" id="tts-language">
                                     <option value="auto">自动（检测）</option>
-                                    <option value="english" selected>英语</option>
-                                    <option value="chinese">中文</option>
+                                    <option value="english">英语</option>
+                                    <option value="chinese" selected>中文</option>
                                     <option value="french">法语</option>
                                     <option value="german">德语</option>
                                     <option value="italian">意大利语</option>
@@ -1176,10 +1176,10 @@
                 document.getElementById('llm-url').value = config.llm.base_url;
                 document.getElementById('llm-key').value = config.llm.api_key;
                 document.getElementById('llm-model').value = config.llm.model_name;
-                document.getElementById('tts-mode').value = config.tts.mode || 'external';
+                document.getElementById('tts-mode').value = config.tts.mode || 'local';
                 document.getElementById('tts-url').value = config.tts.url || 'http://127.0.0.1:7860';
                 document.getElementById('tts-device').value = config.tts.device || 'auto';
-                document.getElementById('tts-language').value = config.tts.language || 'english';
+                document.getElementById('tts-language').value = config.tts.language || 'chinese';
                 document.getElementById('parallel-workers').value = config.tts.parallel_workers || 2;
                 if (config.tts.batch_seed != null) {
                     document.getElementById('batch-seed').value = config.tts.batch_seed;

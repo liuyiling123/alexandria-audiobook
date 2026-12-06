@@ -217,10 +217,10 @@ class LLMConfig(BaseModel):
     model_name: str
 
 class TTSConfig(BaseModel):
-    mode: str = "external"  # "local" or "external"
+    mode: str = "local"  # "local" or "external"
     url: str = "http://127.0.0.1:7860"  # external mode only
     device: str = "auto"  # local mode: "auto", "cuda:0", "cpu", etc.
-    language: str = "english"  # TTS language
+    language: str = "chinese"  # TTS language
     parallel_workers: int = 2  # concurrent TTS workers
     batch_seed: Optional[int] = None  # Single seed for batch mode, None/-1 = random
     compile_codec: bool = False  # torch.compile the codec for ~3-4x batch throughput (slow first run)
@@ -503,7 +503,7 @@ async def get_config():
             "model_name": "richardyoung/qwen3-14b-abliterated:Q8_0"
         },
         "tts": {
-            "mode": os.environ.get("ALEXANDRIA_TTS_MODE", "external"),
+            "mode": os.environ.get("ALEXANDRIA_TTS_MODE", "local"),
             "url": os.environ.get("ALEXANDRIA_TTS_URL", "http://127.0.0.1:7860"),
             "device": os.environ.get("ALEXANDRIA_TTS_DEVICE", "auto")
         },
