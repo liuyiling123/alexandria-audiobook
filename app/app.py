@@ -290,6 +290,16 @@ class VoiceDesignSaveRequest(BaseModel):
     sample_text: str
     preview_file: str
 
+class RemoteTTSRequest(BaseModel):
+    text: str
+    voice_type: str = "design"
+    voice: Optional[str] = None
+    description: Optional[str] = None
+    instruct: Optional[str] = None
+    ref_audio: Optional[str] = None
+    ref_text: Optional[str] = None
+    language: Optional[str] = None
+
 class LoraTrainingRequest(BaseModel):
     name: str
     dataset_id: str
@@ -1405,6 +1415,46 @@ def _load_manifest(path):
 def _save_manifest(path, manifest):
     """Write a JSON manifest file."""
     atomic_json_write(manifest, path)
+
+@app.post("/api/tts/synthesize")
+async def remote_tts_synthesize(request: RemoteTTSRequest):
+    """Stable REST endpoint for remote clients such as SonicVale."""
+    engine = project_manager.get_engine()
+    if not engine:
+        raise HTTPException(status_code=500, detail="Failed to initialize TTS engine")
+
+    output_dir = os.path.join(VOICELINES_DIR, "remote")
+    os.makedirs(output_dir, exist_ok=True)
+    output_name = f"remote_{int(time.time() * 1000)}_{threading.get_ident()}.wav"
+    output_path = os.path.join(output_dir, output_name)
+    voice_data = {
+        "type": request.voice_type,
+        "voice": request.voice or "Ryan",
+        "description": request.description or "A clear, natural speaking voice",
+        "ref_audio": request.ref_audio,
+        "ref_text": request.ref_text,
+    }
+    try:
+        if request.voice_type == "design":
+            ok = engine.generate_design_voice(
+                request.text, request.instruct or "", voice_data, output_path
+            )
+        elif request.voice_type == "clone":
+            ok = engine.generate_clone_voice(
+                request.text, "remote", {"remote": voice_data}, output_path
+            )
+        else:
+            ok = engine.generate_custom_voice(
+                request.text, request.instruct or "", "remote", {"remote": voice_data}, output_path
+            )
+        if not ok or not os.path.exists(output_path):
+            raise HTTPException(status_code=502, detail="Remote TTS generation failed")
+        return {"status": "ok", "audio_url": f"/voicelines/remote/{output_name}"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception("Remote TTS synthesis failed")
+        raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/api/voice_design/preview")
 async def voice_design_preview(request: VoiceDesignPreviewRequest):

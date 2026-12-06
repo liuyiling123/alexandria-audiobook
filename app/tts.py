@@ -97,7 +97,9 @@ class TTSEngine:
 
     def __init__(self, config):
         tts_config = config.get("tts", {})
-        self._mode = tts_config.get("mode", "external")
+        self._mode = tts_config.get("mode", "external").lower()
+        if self._mode not in ("local", "external"):
+            raise ValueError(f"Unsupported TTS mode: {self._mode}. Use 'local' or 'external'.")
         self._url = tts_config.get("url", "http://127.0.0.1:7860")
         self._device = tts_config.get("device", "auto")
         self._compile_codec_enabled = tts_config.get("compile_codec", False)
@@ -1622,7 +1624,10 @@ class TTSEngine:
                 return False
 
             voice = voice_data.get("voice", "Ryan")
-            default_style = voice_data.get("default_style", "")
+            default_style = (
+                voice_data.get("character_style", "")
+                or voice_data.get("default_style", "")
+            )
             seed = int(voice_data.get("seed", -1))
 
             instruct = instruct_text if instruct_text else (default_style if default_style else "neutral")

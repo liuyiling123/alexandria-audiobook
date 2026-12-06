@@ -26,7 +26,8 @@
 - **上下文保持** — 在分块间传递角色名单和最后 3 条脚本条目，确保角色和风格连贯
 
 ### 语音生成
-- **内置 TTS 引擎** — Qwen3-TTS 本地运行，无需外部服务器
+- **远程 TTS 服务** — 可连接远程 Qwen3-TTS Gradio 服务，默认不下载本地 TTS 大模型
+- **内置 TTS 引擎** — 可选在本地运行 Qwen3-TTS，本地模式仅在首次生成语音时按需下载模型
 - **多语言支持** — 中文、英语、法语、德语、意大利语、日语、韩语、葡萄牙语、俄语、西班牙语，或自动检测
 - **预置声音** — 9 种预训练声音，支持基于指令的情感/语调控制
 - **声音克隆** — 仅需 5-15 秒参考音频即可克隆任何声音
@@ -76,7 +77,7 @@
 | **AMD** | Windows | 仅 CPU | 不适用 | 不支持 GPU 加速 — 如需 AMD GPU 加速请使用 Linux |
 | **Apple Silicon** | macOS | 仅 CPU | 不适用 | 暂不支持 MPS 加速，可运行但速度较慢 |
 
-> **提示：** 无需外部 TTS 服务器。Alexandria 内置 Qwen3-TTS 引擎，模型权重在首次使用时自动从 Hugging Face 下载（每个模型变体约 3.5 GB）。
+> **提示：** 默认使用远程 TTS 模式，不会在本机下载 Qwen3-TTS 模型。你可以在 Setup 页面将 TTS Mode 切换为 `local`，本地模型会在首次生成语音时按需从 Hugging Face 下载（每个模型变体约 3.5 GB）。
 
 ---
 
@@ -116,7 +117,7 @@ Alexandria **不包含** LLM — 它通过 API 连接到外部 LLM。在生成�
 
 如果在点击"Generate Script"时 LLM 服务器未运行，生成将会失败。请查看 Pinokio 终端获取错误详情。
 
-### 2. 首次 TTS 生成会下载约 3.5 GB 模型
+### 2. 本地 TTS 模式会在首次生成时下载约 3.5 GB 模型
 
 TTS 模型**不包含在安装中**，首次生成音频时会自动从 Hugging Face 下载：
 
@@ -171,7 +172,7 @@ Web UI 显示的是高层状态，**详细日志在 Pinokio 终端中**：
 - **LLM Base URL**：`http://localhost:1234/v1`（LM Studio）或 `http://localhost:11434/v1`（Ollama）
 - **LLM API Key**：你的 API 密钥（本地服务器使用 `local`）
 - **LLM Model Name**：要使用的模型（例如 `qwen2.5-14b`）
-- **TTS Mode**：`local`（内置引擎，推荐）— 直接加载模型，无需外部服务器
+- **TTS Mode**：`external`（远程服务，推荐）— 填写远程 Qwen3-TTS Gradio 服务地址；或选择 `local` 使用内置引擎（首次生成时下载模型）
 - 完成后点击 **Save Configuration**
 
 **第 2 步 — 脚本**
