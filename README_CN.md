@@ -77,7 +77,7 @@
 | **AMD** | Windows | 仅 CPU | 不适用 | 不支持 GPU 加速 — 如需 AMD GPU 加速请使用 Linux |
 | **Apple Silicon** | macOS | 仅 CPU | 不适用 | 暂不支持 MPS 加速，可运行但速度较慢 |
 
-> **提示：** 默认使用本地 TTS 模式，首次生成语音时会自动从 Hugging Face 下载 Qwen3-TTS 模型（每个模型变体约 3.5 GB）。如需连接远程 Gradio TTS 服务，可在 Setup 页面切换为 `external`。
+> **提示：** 默认使用本地 TTS 模式，应用启动时会自动检查并下载 Qwen3-TTS CustomVoice 模型（约 3.5 GB），然后加载到配置的设备。如需连接远程 Gradio TTS 服务，可在 Setup 页面切换为 `external`。
 
 ---
 
