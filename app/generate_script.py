@@ -352,6 +352,10 @@ def process_chunk(client, model_name, chunk, chunk_num, total_chunks, previous_e
 
 def _write_script_output(all_entries):
     """Write annotated_script.json and clear stale chunks.json."""
+    # 角色名归一化：空格→下划线、去重、统一全大写（匹配声线设计器命名）
+    for _e in all_entries:
+        _sp = str(_e.get("speaker","")).strip()
+        _e["speaker"] = _sp.replace(" ", "_").upper()
     output_path = os.path.join("..", "annotated_script.json")
     with open(output_path, 'w', encoding='utf-8') as f:
         json.dump(all_entries, f, indent=2, ensure_ascii=False)
