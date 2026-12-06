@@ -4,6 +4,7 @@ import gc
 import json
 import shutil
 import logging
+import asyncio
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, BackgroundTasks
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
@@ -111,6 +112,24 @@ app.mount("/dataset_builder", StaticFiles(directory=DATASET_BUILDER_DIR), name="
 
 # Initialize Project Manager
 project_manager = ProjectManager(ROOT_DIR)
+
+@app.on_event("startup")
+async def preload_local_tts_model():
+    """Preload the default local CustomVoice model during startup.
+
+    This makes the first-request download explicit: local mode downloads and
+    loads Qwen3-TTS during application initialization instead of waiting for
+    the first synthesis request. External mode remains lazy and unchanged.
+    """
+    try:
+        config = project_manager._load_tts_config()
+        if str(config.get("mode", "local")).lower() == "local":
+            engine = project_manager.get_engine()
+            if engine is not None:
+                await asyncio.to_thread(engine._init_local_custom)
+                logger.info("Local Qwen3-TTS CustomVoice model initialized.")
+    except Exception:
+        logger.exception("Failed to preload local Qwen3-TTS model during startup")
 
 # Reset any chunks stuck in "generating" from a prior interrupted session
 _startup_chunks = project_manager.load_chunks()
