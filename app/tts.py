@@ -669,10 +669,10 @@ class TTSEngine:
         """Get or create a cached voice clone prompt for a speaker."""
         voice_data = voice_config.get(speaker, {})
         ref_audio_path = voice_data.get("ref_audio")
-        ref_text = voice_data.get("ref_text")
+        ref_text = (voice_data.get("ref_text") or "").strip()
 
-        if not ref_audio_path or not ref_text:
-            raise ValueError(f"Clone voice for '{speaker}' missing ref_audio or ref_text")
+        if not ref_audio_path:
+            raise ValueError(f"Clone voice for '{speaker}' missing ref_audio")
         # Resolve relative paths against project root (parent of app/)
         if not os.path.isabs(ref_audio_path):
             root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -680,10 +680,11 @@ class TTSEngine:
         if not os.path.exists(ref_audio_path):
             raise FileNotFoundError(f"Reference audio not found for '{speaker}': {ref_audio_path}")
 
-        # Check cache — invalidate if ref_audio changed
+        cache_sig = (ref_audio_path, ref_text)
+        # Check cache — invalidate if ref_audio or ref_text changed
         if speaker in self._clone_prompt_cache:
-            cached_path, cached_prompt = self._clone_prompt_cache[speaker]
-            if cached_path == ref_audio_path:
+            cached_sig, cached_prompt = self._clone_prompt_cache[speaker]
+            if cached_sig == cache_sig:
                 return cached_prompt
             print(f"Voice changed for '{speaker}', rebuilding clone prompt...")
 
@@ -695,12 +696,18 @@ class TTSEngine:
         if audio_array.ndim > 1:
             audio_array = audio_array.mean(axis=1)
 
-        print(f"Creating clone prompt for '{speaker}'...")
-        prompt = model.create_voice_clone_prompt(
-            ref_audio=(audio_array, sample_rate),
-            ref_text=ref_text,
-        )
-        self._clone_prompt_cache[speaker] = (ref_audio_path, prompt)
+        print(f"Creating clone prompt for '{speaker}' (x_vector_only={not bool(ref_text)})...")
+        if ref_text:
+            prompt = model.create_voice_clone_prompt(
+                ref_audio=(audio_array, sample_rate),
+                ref_text=ref_text,
+            )
+        else:
+            prompt = model.create_voice_clone_prompt(
+                ref_audio=(audio_array, sample_rate),
+                x_vector_only_mode=True,
+            )
+        self._clone_prompt_cache[speaker] = (cache_sig, prompt)
         print(f"Clone prompt cached for '{speaker}'.")
         return prompt
 

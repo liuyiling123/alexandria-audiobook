@@ -2,6 +2,8 @@ import os
 import sys
 import gc
 import json
+import base64
+import hashlib
 import shutil
 import logging
 import asyncio
@@ -316,6 +318,8 @@ class RemoteTTSRequest(BaseModel):
     description: Optional[str] = None
     instruct: Optional[str] = None
     ref_audio: Optional[str] = None
+    ref_audio_base64: Optional[str] = None
+    ref_audio_ext: Optional[str] = ".wav"
     ref_text: Optional[str] = None
     language: Optional[str] = None
 
@@ -1446,11 +1450,34 @@ async def remote_tts_synthesize(request: RemoteTTSRequest):
     os.makedirs(output_dir, exist_ok=True)
     output_name = f"remote_{int(time.time() * 1000)}_{threading.get_ident()}.wav"
     output_path = os.path.join(output_dir, output_name)
+
+    speaker_key = "remote"
+    resolved_ref_audio = request.ref_audio
+    if request.ref_audio_base64:
+        try:
+            ref_bytes = base64.b64decode(request.ref_audio_base64)
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=f"Invalid ref_audio_base64: {e}")
+        digest = hashlib.sha256(ref_bytes).hexdigest()[:24]
+        ext = (request.ref_audio_ext or ".wav").lower()
+        if ext not in (".wav", ".mp3", ".flac", ".ogg", ".m4a"):
+            ext = ".wav"
+        refs_dir = os.path.join(VOICELINES_DIR, "remote_refs")
+        os.makedirs(refs_dir, exist_ok=True)
+        cached_ref_path = os.path.join(refs_dir, f"{digest}{ext}")
+        if not os.path.exists(cached_ref_path):
+            tmp_ref_path = f"{cached_ref_path}.{threading.get_ident()}.tmp"
+            with open(tmp_ref_path, "wb") as f:
+                f.write(ref_bytes)
+            os.replace(tmp_ref_path, cached_ref_path)
+        resolved_ref_audio = cached_ref_path
+        speaker_key = f"remote_{digest}"
+
     voice_data = {
         "type": request.voice_type,
         "voice": request.voice or "Ryan",
         "description": request.description or "A clear, natural speaking voice",
-        "ref_audio": request.ref_audio,
+        "ref_audio": resolved_ref_audio,
         "ref_text": request.ref_text,
     }
     try:
@@ -1460,11 +1487,11 @@ async def remote_tts_synthesize(request: RemoteTTSRequest):
             )
         elif request.voice_type == "clone":
             ok = engine.generate_clone_voice(
-                request.text, "remote", {"remote": voice_data}, output_path
+                request.text, speaker_key, {speaker_key: voice_data}, output_path
             )
         else:
             ok = engine.generate_custom_voice(
-                request.text, request.instruct or "", "remote", {"remote": voice_data}, output_path
+                request.text, request.instruct or "", speaker_key, {speaker_key: voice_data}, output_path
             )
         if not ok or not os.path.exists(output_path):
             raise HTTPException(status_code=502, detail="Remote TTS generation failed")
