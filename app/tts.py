@@ -116,6 +116,8 @@ class TTSEngine:
 
         # Lazy-loaded backends (guarded by _model_lock to prevent concurrent loads)
         self._model_lock = threading.Lock()
+        # Serialize local GPU inference across worker threads to avoid CUDA contention/OOM
+        self._infer_lock = threading.Lock()
         self._local_custom_model = None
         self._local_clone_model = None
         self._local_design_model = None
@@ -783,10 +785,10 @@ class TTSEngine:
         else:
             return self._external_generate_custom(text, instruct_text, speaker, voice_config, output_path)
 
-    def generate_clone_voice(self, text, speaker, voice_config, output_path):
+    def generate_clone_voice(self, text, speaker, voice_config, output_path, instruct_text=""):
         """Generate audio using voice cloning. Returns True on success."""
         if self._mode == "local":
-            return self._local_generate_clone(text, speaker, voice_config, output_path)
+            return self._local_generate_clone(text, speaker, voice_config, output_path, instruct_text=instruct_text)
         else:
             return self._external_generate_clone(text, speaker, voice_config, output_path)
 
@@ -833,20 +835,21 @@ class TTSEngine:
         print(f"VoiceDesign: generating preview for description='{description[:80]}...'"
               f"{f', seed={seed}' if seed >= 0 else ''}")
 
-        model = self._init_local_design()
+        with self._infer_lock:
+            model = self._init_local_design()
 
-        if seed >= 0:
-            torch.manual_seed(seed)
+            if seed >= 0:
+                torch.manual_seed(seed)
 
-        t_start = time.time()
-        wavs, sr = model.generate_voice_design(
-            text=sample_text,
-            instruct=description,
-            language=lang,
-            non_streaming_mode=True,
-            max_new_tokens=2048,
-        )
-        gen_time = time.time() - t_start
+            t_start = time.time()
+            wavs, sr = model.generate_voice_design(
+                text=sample_text,
+                instruct=description,
+                language=lang,
+                non_streaming_mode=True,
+                max_new_tokens=2048,
+            )
+            gen_time = time.time() - t_start
 
         if wavs is None or len(wavs) == 0:
             raise RuntimeError("VoiceDesign model returned no audio")
@@ -1165,21 +1168,22 @@ class TTSEngine:
 
             print(f"TTS [local] generating with instruct='{instruct}' for text='{text[:50]}...'")
 
-            model = self._init_local_custom()
+            with self._infer_lock:
+                model = self._init_local_custom()
 
-            if seed >= 0:
-                torch.manual_seed(seed)
+                if seed >= 0:
+                    torch.manual_seed(seed)
 
-            t_start = time.time()
-            wavs, sr = model.generate_custom_voice(
-                text=text,
-                language=self._language,
-                speaker=voice,
-                instruct=instruct,
-                non_streaming_mode=True,
-                max_new_tokens=2048,
-            )
-            gen_time = time.time() - t_start
+                t_start = time.time()
+                wavs, sr = model.generate_custom_voice(
+                    text=text,
+                    language=self._language,
+                    speaker=voice,
+                    instruct=instruct,
+                    non_streaming_mode=True,
+                    max_new_tokens=2048,
+                )
+                gen_time = time.time() - t_start
 
             if wavs is None or len(wavs) == 0:
                 self.last_error = f"No audio generated for: '{text[:50]}...'"
@@ -1201,7 +1205,7 @@ class TTSEngine:
             traceback.print_exc()
             return False
 
-    def _local_generate_clone(self, text, speaker, voice_config, output_path):
+    def _local_generate_clone(self, text, speaker, voice_config, output_path, instruct_text=""):
         """Generate voice-cloned audio using local Qwen3-TTS Base model."""
         self.last_error = None
         try:
@@ -1217,22 +1221,33 @@ class TTSEngine:
 
             import time
 
-            print(f"TTS [local clone] generating for speaker='{speaker}', text='{text[:50]}...'")
+            instruct = (instruct_text or "").strip()
+            print(f"TTS [local clone] generating for speaker='{speaker}', instruct='{instruct[:40]}', text='{text[:50]}...'")
 
-            prompt = self._get_clone_prompt(speaker, voice_config)
-            model = self._init_local_clone()
+            with self._infer_lock:
+                prompt = self._get_clone_prompt(speaker, voice_config)
+                model = self._init_local_clone()
 
-            if seed >= 0:
-                torch.manual_seed(seed)
+                if seed >= 0:
+                    torch.manual_seed(seed)
 
-            t_start = time.time()
-            wavs, sr = model.generate_voice_clone(
-                text=text,
-                voice_clone_prompt=prompt,
-                non_streaming_mode=True,
-                max_new_tokens=2048,
-            )
-            gen_time = time.time() - t_start
+                gen_extra = {}
+                if instruct and hasattr(model, "_tokenize_texts"):
+                    try:
+                        instruct_formatted = f"<|im_start|>user\n{instruct}<|im_end|>\n"
+                        gen_extra["instruct_ids"] = model._tokenize_texts([instruct_formatted])
+                    except Exception as ie:
+                        print(f"Warning: Failed to tokenize clone instruct_ids (ignoring): {ie}")
+
+                t_start = time.time()
+                wavs, sr = model.generate_voice_clone(
+                    text=text,
+                    voice_clone_prompt=prompt,
+                    non_streaming_mode=True,
+                    max_new_tokens=2048,
+                    **gen_extra,
+                )
+                gen_time = time.time() - t_start
 
             if wavs is None or len(wavs) == 0:
                 self.last_error = f"No audio generated for: '{text[:50]}...'"

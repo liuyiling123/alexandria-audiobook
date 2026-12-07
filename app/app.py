@@ -1495,6 +1495,7 @@ async def remote_tts_synthesize(request: RemoteTTSRequest):
             ok = await asyncio.to_thread(
                 engine.generate_clone_voice,
                 request.text, speaker_key, {speaker_key: voice_data}, output_path,
+                request.instruct or "",
             )
         else:
             ok = await asyncio.to_thread(
