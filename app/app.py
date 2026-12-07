@@ -1494,7 +1494,8 @@ async def remote_tts_synthesize(request: RemoteTTSRequest):
                 request.text, request.instruct or "", speaker_key, {speaker_key: voice_data}, output_path
             )
         if not ok or not os.path.exists(output_path):
-            raise HTTPException(status_code=502, detail="Remote TTS generation failed")
+            detail = getattr(engine, "last_error", None) or "Remote TTS generation failed"
+            raise HTTPException(status_code=500, detail=detail)
         return {"status": "ok", "audio_url": f"/voicelines/remote/{output_name}"}
     except HTTPException:
         raise

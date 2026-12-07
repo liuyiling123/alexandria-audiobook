@@ -1155,12 +1155,14 @@ class TTSEngine:
 
     def _local_generate_clone(self, text, speaker, voice_config, output_path):
         """Generate voice-cloned audio using local Qwen3-TTS Base model."""
+        self.last_error = None
         try:
             import torch
 
             voice_data = voice_config.get(speaker)
             if not voice_data:
-                print(f"Warning: No voice configuration for '{speaker}'. Skipping.")
+                self.last_error = f"No voice configuration for '{speaker}'"
+                print(f"Warning: {self.last_error}. Skipping.")
                 return False
 
             seed = int(voice_data.get("seed", -1))
@@ -1185,7 +1187,8 @@ class TTSEngine:
             gen_time = time.time() - t_start
 
             if wavs is None or len(wavs) == 0:
-                print(f"Error: No audio generated for: '{text[:50]}...'")
+                self.last_error = f"No audio generated for: '{text[:50]}...'"
+                print(f"Error: {self.last_error}")
                 return False
 
             audio = np.concatenate(wavs) if len(wavs) > 1 else wavs[0]
@@ -1197,6 +1200,7 @@ class TTSEngine:
 
         except Exception as e:
             import traceback
+            self.last_error = f"{type(e).__name__}: {e}"
             print(f"Error generating clone voice for '{speaker}': {e}")
             traceback.print_exc()
             return False
