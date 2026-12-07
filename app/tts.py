@@ -526,8 +526,17 @@ class TTSEngine:
 
             self._enable_rocm_optimizations()
 
+            import gc
             import torch
             from qwen_tts import Qwen3TTSModel
+
+            # Unload VoiceDesign model before loading Base clone model to prevent GPU OOM on T4
+            if self._local_design_model is not None:
+                print("Unloading VoiceDesign model to free VRAM for Base clone model...")
+                self._local_design_model = None
+                gc.collect()
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
 
             device = self._resolve_device()
             dtype = torch.bfloat16 if "cuda" in device else torch.float32
@@ -555,8 +564,18 @@ class TTSEngine:
 
             self._enable_rocm_optimizations()
 
+            import gc
             import torch
             from qwen_tts import Qwen3TTSModel
+
+            # Unload Base clone model before loading VoiceDesign model to prevent GPU OOM on T4
+            if self._local_clone_model is not None:
+                print("Unloading Base clone model to free VRAM for VoiceDesign model...")
+                self._local_clone_model = None
+                self._clone_prompt_cache.clear()
+                gc.collect()
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
 
             device = self._resolve_device()
             dtype = torch.bfloat16 if "cuda" in device else torch.float32
