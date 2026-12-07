@@ -97,12 +97,13 @@ class TTSEngine:
 
     def __init__(self, config):
         tts_config = config.get("tts", {})
-        self._mode = tts_config.get("mode", "external").lower()
+        self._mode = (tts_config.get("mode") or os.environ.get("ALEXANDRIA_TTS_MODE", "local")).lower()
         if self._mode not in ("local", "external"):
             raise ValueError(f"Unsupported TTS mode: {self._mode}. Use 'local' or 'external'.")
-        self._url = tts_config.get("url", "http://127.0.0.1:7860")
-        self._device = tts_config.get("device", "auto")
+        self._url = tts_config.get("url") or os.environ.get("ALEXANDRIA_TTS_URL", "http://127.0.0.1:7860")
+        self._device = tts_config.get("device") or os.environ.get("ALEXANDRIA_TTS_DEVICE", "auto")
         self._compile_codec_enabled = tts_config.get("compile_codec", False)
+        self.last_error = None
 
         # Language setting (passed to Qwen3-TTS)
         self._language = tts_config.get("language", "English")
@@ -497,8 +498,29 @@ class TTSEngine:
 
             self._enable_rocm_optimizations()
 
+            import gc
             import torch
             from qwen_tts import Qwen3TTSModel
+
+            # Unload other local models before loading CustomVoice to prevent GPU OOM on T4
+            unloaded_any = False
+            if self._local_clone_model is not None:
+                self._local_clone_model = None
+                self._clone_prompt_cache.clear()
+                unloaded_any = True
+            if self._local_design_model is not None:
+                self._local_design_model = None
+                unloaded_any = True
+            if self._local_lora_model is not None:
+                self._local_lora_model = None
+                self._lora_adapter_path = None
+                self._lora_prompt_cache.clear()
+                unloaded_any = True
+            if unloaded_any:
+                print("Unloading other local TTS models to free VRAM for CustomVoice model...")
+                gc.collect()
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
 
             device = self._resolve_device()
             dtype = torch.bfloat16 if "cuda" in device else torch.float32
@@ -530,10 +552,21 @@ class TTSEngine:
             import torch
             from qwen_tts import Qwen3TTSModel
 
-            # Unload VoiceDesign model before loading Base clone model to prevent GPU OOM on T4
+            # Unload other local models before loading Base clone model to prevent GPU OOM on T4
+            unloaded_any = False
+            if self._local_custom_model is not None:
+                self._local_custom_model = None
+                unloaded_any = True
             if self._local_design_model is not None:
-                print("Unloading VoiceDesign model to free VRAM for Base clone model...")
                 self._local_design_model = None
+                unloaded_any = True
+            if self._local_lora_model is not None:
+                self._local_lora_model = None
+                self._lora_adapter_path = None
+                self._lora_prompt_cache.clear()
+                unloaded_any = True
+            if unloaded_any:
+                print("Unloading other local TTS models to free VRAM for Base clone model...")
                 gc.collect()
                 if torch.cuda.is_available():
                     torch.cuda.empty_cache()
@@ -568,11 +601,22 @@ class TTSEngine:
             import torch
             from qwen_tts import Qwen3TTSModel
 
-            # Unload Base clone model before loading VoiceDesign model to prevent GPU OOM on T4
+            # Unload other local models before loading VoiceDesign model to prevent GPU OOM on T4
+            unloaded_any = False
+            if self._local_custom_model is not None:
+                self._local_custom_model = None
+                unloaded_any = True
             if self._local_clone_model is not None:
-                print("Unloading Base clone model to free VRAM for VoiceDesign model...")
                 self._local_clone_model = None
                 self._clone_prompt_cache.clear()
+                unloaded_any = True
+            if self._local_lora_model is not None:
+                self._local_lora_model = None
+                self._lora_adapter_path = None
+                self._lora_prompt_cache.clear()
+                unloaded_any = True
+            if unloaded_any:
+                print("Unloading other local TTS models to free VRAM for VoiceDesign model...")
                 gc.collect()
                 if torch.cuda.is_available():
                     torch.cuda.empty_cache()
@@ -1101,12 +1145,14 @@ class TTSEngine:
 
     def _local_generate_custom(self, text, instruct_text, speaker, voice_config, output_path):
         """Generate custom voice audio using local Qwen3-TTS model."""
+        self.last_error = None
         try:
             import torch
 
             voice_data = voice_config.get(speaker)
             if not voice_data:
-                print(f"Warning: No voice configuration for '{speaker}'. Skipping.")
+                self.last_error = f"No voice configuration for '{speaker}'"
+                print(f"Warning: {self.last_error}. Skipping.")
                 return False
 
             voice = voice_data.get("voice", "Ryan")
@@ -1136,7 +1182,8 @@ class TTSEngine:
             gen_time = time.time() - t_start
 
             if wavs is None or len(wavs) == 0:
-                print(f"Error: No audio generated for: '{text[:50]}...'")
+                self.last_error = f"No audio generated for: '{text[:50]}...'"
+                print(f"Error: {self.last_error}")
                 return False
 
             # wavs is a list of numpy arrays; concatenate them
@@ -1149,6 +1196,7 @@ class TTSEngine:
 
         except Exception as e:
             import traceback
+            self.last_error = f"{type(e).__name__}: {e}"
             print(f"Error generating custom voice for '{speaker}': {e}")
             traceback.print_exc()
             return False
@@ -1678,11 +1726,13 @@ class TTSEngine:
 
             generated_audio_filepath = result[0]
             if not generated_audio_filepath or not os.path.exists(generated_audio_filepath):
-                print(f"Error: No audio file generated for: '{text[:50]}...'")
+                self.last_error = f"No audio file generated for: '{text[:50]}...'"
+                print(f"Error: {self.last_error}")
                 return False
 
             if os.path.getsize(generated_audio_filepath) == 0:
-                print(f"Error: Generated audio file is empty for: '{text[:50]}...'")
+                self.last_error = f"Generated audio file is empty for: '{text[:50]}...'"
+                print(f"Error: {self.last_error}")
                 return False
 
             shutil.copy(generated_audio_filepath, output_path)
@@ -1690,18 +1740,21 @@ class TTSEngine:
 
         except Exception as e:
             import traceback
+            self.last_error = f"{type(e).__name__}: {e}"
             print(f"Error generating custom voice for '{speaker}': {e}")
             traceback.print_exc()
             return False
 
     def _external_generate_clone(self, text, speaker, voice_config, output_path):
         """Generate voice-cloned audio via external Gradio server."""
+        self.last_error = None
         try:
             from gradio_client import handle_file
 
             voice_data = voice_config.get(speaker)
             if not voice_data:
-                print(f"Warning: No voice configuration for '{speaker}'. Skipping.")
+                self.last_error = f"No voice configuration for '{speaker}'"
+                print(f"Warning: {self.last_error}. Skipping.")
                 return False
 
             ref_audio = voice_data.get("ref_audio")
@@ -1709,7 +1762,8 @@ class TTSEngine:
             seed = int(voice_data.get("seed", -1))
 
             if not ref_audio or not ref_text:
-                print(f"Warning: Clone voice for '{speaker}' missing ref_audio or ref_text. Skipping.")
+                self.last_error = f"Clone voice for '{speaker}' missing ref_audio or ref_text"
+                print(f"Warning: {self.last_error}. Skipping.")
                 return False
 
             # Resolve relative paths against project root
@@ -1718,7 +1772,8 @@ class TTSEngine:
                 ref_audio = os.path.join(root_dir, ref_audio)
 
             if not os.path.exists(ref_audio):
-                print(f"Warning: Reference audio not found for '{speaker}': {ref_audio}")
+                self.last_error = f"Reference audio not found for '{speaker}': {ref_audio}"
+                print(f"Warning: {self.last_error}")
                 return False
 
             client = self._init_external()
@@ -1738,11 +1793,13 @@ class TTSEngine:
 
             generated_audio_filepath = result[0]
             if not generated_audio_filepath or not os.path.exists(generated_audio_filepath):
-                print(f"Error: No audio file generated for: '{text[:50]}...'")
+                self.last_error = f"No audio file generated for: '{text[:50]}...'"
+                print(f"Error: {self.last_error}")
                 return False
 
             if os.path.getsize(generated_audio_filepath) == 0:
-                print(f"Error: Generated audio file is empty for: '{text[:50]}...'")
+                self.last_error = f"Generated audio file is empty for: '{text[:50]}...'"
+                print(f"Error: {self.last_error}")
                 return False
 
             shutil.copy(generated_audio_filepath, output_path)
@@ -1750,6 +1807,7 @@ class TTSEngine:
 
         except Exception as e:
             import traceback
+            self.last_error = f"{type(e).__name__}: {e}"
             print(f"Error generating clone voice for '{speaker}': {e}")
             traceback.print_exc()
             return False

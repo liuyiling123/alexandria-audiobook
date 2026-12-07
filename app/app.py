@@ -1481,17 +1481,25 @@ async def remote_tts_synthesize(request: RemoteTTSRequest):
         "ref_text": request.ref_text,
     }
     try:
+        if request.voice_type == "clone" and not resolved_ref_audio:
+            raise HTTPException(
+                status_code=400,
+                detail="Clone mode requires ref_audio or ref_audio_base64",
+            )
         if request.voice_type == "design":
-            ok = engine.generate_design_voice(
-                request.text, request.instruct or "", voice_data, output_path
+            ok = await asyncio.to_thread(
+                engine.generate_design_voice,
+                request.text, request.instruct or "", voice_data, output_path,
             )
         elif request.voice_type == "clone":
-            ok = engine.generate_clone_voice(
-                request.text, speaker_key, {speaker_key: voice_data}, output_path
+            ok = await asyncio.to_thread(
+                engine.generate_clone_voice,
+                request.text, speaker_key, {speaker_key: voice_data}, output_path,
             )
         else:
-            ok = engine.generate_custom_voice(
-                request.text, request.instruct or "", speaker_key, {speaker_key: voice_data}, output_path
+            ok = await asyncio.to_thread(
+                engine.generate_custom_voice,
+                request.text, request.instruct or "", speaker_key, {speaker_key: voice_data}, output_path,
             )
         if not ok or not os.path.exists(output_path):
             detail = getattr(engine, "last_error", None) or "Remote TTS generation failed"
